@@ -1,0 +1,245 @@
+enable
+configure terminal
+hostname CORE-MLS2
+no ip domain-lookup
+enable secret Cisco@123
+service password-encryption
+banner motd #AUTHORIZED ACCESS ONLY - COMPANY NETWORK#
+line console 0
+ password Cons@123
+ login
+ logging synchronous
+ exec-timeout 10 0
+ exit
+! ---- SSH ----
+ip domain-name company.local
+username admin privilege 15 secret Admin@123
+crypto key generate rsa general-keys modulus 1024
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+ip access-list standard VTY-ACCESS
+ permit 172.16.4.0 0.0.0.127
+ permit 172.16.99.0 0.0.0.255
+ deny any log
+ exit
+line vty 0 15
+ login local
+ transport input ssh
+ access-class VTY-ACCESS in
+ exec-timeout 10 0
+ exit
+! ---- VLANs ----
+vlan 10
+ name SALES
+vlan 20
+ name MARKETING
+vlan 30
+ name HR-LOGISTICS
+vlan 40
+ name FINANCE-ACCOUNT
+vlan 50
+ name ICT
+vlan 60
+ name ADMIN
+vlan 70
+ name SECURITY
+vlan 80
+ name SERVER-ROOM
+vlan 99
+ name MGMT
+vlan 999
+ name UNUSED-NATIVE
+ exit
+! ---- Spanning tree (load balance between the two cores) ----
+spanning-tree mode rapid-pvst
+spanning-tree vlan 10,20,30,40,99 root primary
+spanning-tree vlan 50,60,70,80 root secondary
+! ---- Layer 3 ----
+ip routing
+! ---- Trunks to the 8 access switches ----
+interface GigabitEthernet1/0/1
+ description Trunk to SW-SALES (Switch6)
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,50,60,70,80,99
+ no shutdown
+ exit
+nterface GigabitEthernet1/0/2
+ description Trunk to SW-MKT (Switch0)
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,50,60,70,80,99
+ no shutdown
+ exit
+interface GigabitEthernet1/0/3
+ description Trunk to SW-HR (Switch1)
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,50,60,70,80,99
+ no shutdown
+ exit
+interface GigabitEthernet1/0/4
+ description Trunk to SW-FIN (Switch2)
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,50,60,70,80,99
+ no shutdown
+ exit
+interface GigabitEthernet1/0/5
+ description Trunk to SW-ICT (Switch3)
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,50,60,70,80,99
+ no shutdown
+ exit
+interface GigabitEthernet1/0/6
+ description Trunk to SW-ADMIN (Switch4)
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,50,60,70,80,99
+ no shutdown
+ exit
+interface GigabitEthernet1/0/7
+ description Trunk to SW-SEC (Switch5)
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,50,60,70,80,99
+
+ no shutdown
+ exit
+interface GigabitEthernet1/0/8
+ description Trunk to SW-SRV (Switch7)
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,30,40,50,60,70,80,99
+ no shutdown
+ exit
+! ---- Routed links to edge routers ----
+interface GigabitEthernet1/0/9
+ description To EDGE-R2 Gi0/0
+ no switchport
+ ip address 10.0.0.1 255.255.255.252
+ no shutdown
+ exit
+interface GigabitEthernet1/0/10
+ description To EDGE-R3 Gi0/0
+ no switchport
+ ip address 10.0.0.5 255.255.255.252
+ no shutdown
+ exit
+! ---- ACLs ----
+ip access-list extended SALES-MKT-IN
+ remark Allow DHCP discover from clients
+ permit udp any eq bootpc any eq bootps
+ remark Sales and Marketing cannot reach HR and Finance
+ deny ip 172.16.1.0 0.0.0.255 172.16.2.0 0.0.0.255
+ remark Sales and Marketing cannot reach Security VLAN
+ deny ip 172.16.1.0 0.0.0.255 172.16.4.0 0.0.0.127
+ remark Users cannot reach the management VLAN
+ deny ip 172.16.1.0 0.0.0.255 172.16.99.0 0.0.0.255
+permit ip any any
+ exit
+ip access-list extended USERS-NO-MGMT
+ permit udp any eq bootpc any eq bootps
+ deny ip any 172.16.99.0 0.0.0.255
+ permit ip any any
+ exit
+! ---- SVIs + HSRP (inter-VLAN routing) ----
+interface Vlan10
+ description SALES gateway
+ ip address 172.16.1.2 255.255.255.128
+ ip helper-address 172.16.4.132
+ ip access-group SALES-MKT-IN in
+ standby 10 ip 172.16.1.1
+ standby 10 priority 110
+ standby 10 preempt
+ no shutdown
+ exit
+interface Vlan20
+ description MARKETING gateway
+ ip address 172.16.1.130 255.255.255.128
+ ip helper-address 172.16.4.132
+ ip access-group SALES-MKT-IN in
+ standby 20 ip 172.16.1.129
+ standby 20 priority 110
+ standby 20 preempt
+ no shutdown
+ exit
+interface Vlan30
+ description HR-LOGISTICS gateway
+ ip address 172.16.2.2 255.255.255.128
+ ip helper-address 172.16.4.132
+ ip access-group USERS-NO-MGMT in
+ standby 30 ip 172.16.2.1
+ standby 30 priority 110
+ standby 30 preempt
+ no shutdown
+ exit
+interface Vlan40
+ description FINANCE-ACCOUNT gateway
+ ip address 172.16.2.130 255.255.255.128
+ip helper-address 172.16.4.132
+ ip access-group USERS-NO-MGMT in
+ standby 40 ip 172.16.2.129
+ standby 40 priority 110
+ standby 40 preempt
+ no shutdown
+ exit
+interface Vlan50
+ description ICT gateway
+ ip address 172.16.3.2 255.255.255.128
+ ip helper-address 172.16.4.132
+ ip access-group USERS-NO-MGMT in
+ standby 50 ip 172.16.3.1
+ standby 50 priority 100
+ standby 50 preempt
+ no shutdown
+ exit
+interface Vlan60
+ description ADMIN gateway
+ ip address 172.16.3.130 255.255.255.128
+ ip helper-address 172.16.4.132
+ ip access-group USERS-NO-MGMT in
+ standby 60 ip 172.16.3.129
+ standby 60 priority 100
+ standby 60 preempt
+ no shutdown
+ exit
+interface Vlan70
+ description SECURITY gateway
+ ip address 172.16.4.2 255.255.255.128
+ ip helper-address 172.16.4.132
+ standby 70 ip 172.16.4
+ standby 70 priority 100
+ standby 70 preempt
+ no shutdown
+ exit
+interface Vlan80
+ description SERVER-ROOM gateway
+ ip address 172.16.4.130 255.255.255.128
+ standby 80 ip 172.16.4.129
+ standby 80 priority 100
+ standby 80 preempt
+ no shutdown
+ exit
+interface Vlan99
+ description MGMT gateway
+ ip address 172.16.99.2 255.255.255.0
+ standby 99 ip 172.16.99.1
+ standby 99 priority 110
+ standby 99 preempt
+ no shutdown
+ exit
+! ---- OSPF ----
+router ospf 1
+ router-id 11.11.11.11
+ passive-interface default
+ no passive-interface GigabitEthernet1/0/9
+ no passive-interface GigabitEthernet1/0/10
+ network 10.0.0.0 0.0.0.3 area 0
+ network 10.0.0.4 0.0.0.3 area 0
+ network 172.16.0.0 0.0.255.255 area 0
+ exit
+end
+copy running-config startup-config

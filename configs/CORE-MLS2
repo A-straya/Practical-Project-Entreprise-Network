@@ -2,7 +2,7 @@ enable
 configure terminal
 hostname CORE-MLS2
 no ip domain-lookup
-enable secret Cisco@123
+enable secret ASTRAYA@2026
 service password-encryption
 banner motd #AUTHORIZED ACCESS ONLY - COMPANY NETWORK#
 line console 0

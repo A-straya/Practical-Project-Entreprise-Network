@@ -1,0 +1,98 @@
+enable
+configure terminal
+hostname SW-HR
+no ip domain-lookup
+enable secret ASTRAYA@2026
+service password-encryption
+banner motd #AUTHORIZED ACCESS ONLY - COMPANY NETWORK#
+line console 0
+ password Cons@123
+ login
+ logging synchronous
+ exec-timeout 10 0
+ exit
+ip domain-name company.local
+username admin privilege 15 secret Admin@123
+crypto key generate rsa general-keys modulus 1024
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+ip access-list standard VTY-ACCESS
+ permit 172.16.4.0 0.0.0.127
+ permit 172.16.99.0 0.0.0.255
+ deny any log
+ exit
+line vty 0 15
+ login local
+ transport input ssh
+ access-class VTY-ACCESS in
+ exec-timeout 10 0
+ exit
+! ---- VLANs ----
+vlan 30
+ name HR-LOGISTICS
+vlan 99
+ name MGMT
+vlan 999
+ name UNUSED-NATIVE
+ exit
+spanning-tree mode rapid-pvst
+spanning-tree portfast bpduguard default
+! ---- Uplinks ----
+interface GigabitEthernet0/1
+ description Trunk to CORE-MLS2
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 30,99
+ exit
+interface GigabitEthernet0/2
+ description Trunk to CORE-MLS3
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 30,99
+ exit
+! ---- Access ports ----
+interface Fa0/1
+ description HR-PC
+ switchport mode access
+ switchport access vlan 30
+ spanning-tree portfast
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ no shutdown
+ exit
+interface Fa0/2
+ description HR-Printer
+ switchport mode access
+ switchport access vlan 30
+ spanning-tree portfast
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ no shutdown
+ exit
+interface Fa0/3
+ description Access Point-HR
+ switchport mode access
+ switchport access vlan 30
+ spanning-tree portfast
+ no shutdown
+ exit
+! ---- Unused ports parked and shut ----
+interface range FastEthernet0/4 - 24
+ switchport mode access
+ switchport access vlan 999
+ shutdown
+ exit
+! ---- Management ----
+interface Vlan99
+ description Management SVI
+ ip address 172.16.99.13 255.255.255.0
+ no shutdown
+ exit
+ip default-gateway 172.16.99.1
+end
+copy running-config startup-config

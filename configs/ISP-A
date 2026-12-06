@@ -1,0 +1,31 @@
+enable
+configure terminal
+hostname ISP-A
+no ip domain-lookup
+enable secret ASTRAYA@2026
+service password-encryption
+banner motd #AUTHORIZED ACCESS ONLY - COMPANY NETWORK#
+line console 0
+ password Cons@123
+ login
+ logging synchronous
+ exec-timeout 10 0
+ exit
+interface Serial0/0/0
+ description To EDGE-R2
+ ip address 203.0.113.1 255.255.255.252
+ clock rate 128000
+ no shutdown
+ exit
+interface Serial0/0/1
+ description To EDGE-R3
+ ip address 203.0.113.5 255.255.255.252
+ clock rate 128000
+ no shutdown
+ exit
+interface Loopback0
+ description Simulated Internet host (DNS)
+ ip address 8.8.8.8 255.255.255.255
+ exit
+end
+copy running-config startup-config

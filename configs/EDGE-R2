@@ -1,0 +1,71 @@
+enable
+configure terminal
+hostname EDGE-R2
+no ip domain-lookup
+enable secret Cisco@123
+service password-encryption
+banner motd #AUTHORIZED ACCESS ONLY - COMPANY NETWORK#
+line console 0
+ password Cons@123
+ login
+ logging synchronous
+ exec-timeout 10 0
+ exit
+ip domain-name company.local
+username admin privilege 15 secret Admin@123
+crypto key generate rsa general-keys modulus 1024
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+ip access-list standard VTY-ACCESS
+ permit 172.16.4.0 0.0.0.127
+ permit 172.16.99.0 0.0.0.255
+ deny any log
+ exit
+line vty 0 4
+ login local
+ transport input ssh
+ access-class VTY-ACCESS in
+ exec-timeout 10 0
+ exit
+interface GigabitEthernet0/0
+ description To CORE-MLS2
+ ip address 10.0.0.2 255.255.255.252
+ ip nat inside
+ no shutdown
+ exit
+interface GigabitEthernet0/1
+ description To CORE-MLS3
+ ip address 10.0.0.10 255.255.255.252
+ ip nat inside
+ no shutdown
+ exit
+interface Serial0/0/0
+ description To ISP-A (primary)
+ ip address 203.0.113.2 255.255.255.252
+ip nat outside
+ no shutdown
+ exit
+interface Serial0/0/1
+ description To ISP-B (backup)
+ ip address 198.51.100.2 255.255.255.252
+ ip nat outside
+ no shutdown
+ exit
+! ---- Default routes: ISP-A primary, ISP-B floating backup ----
+ip route 0.0.0.0 0.0.0.0 203.0.113.1
+ip route 0.0.0.0 0.0.0.0 198.51.100.1 10
+! ---- NAT overload (PAT) ----
+access-list 1 permit 172.16.0.0 0.0.255.255
+ip nat inside source list 1 interface Serial0/0/0 overload
+! ---- OSPF ----
+router ospf 1
+ router-id 2.2.2.2
+ passive-interface Serial0/0/0
+ passive-interface Serial0/0/1
+ network 10.0.0.0 0.0.0.3 area 0
+ network 10.0.0.8 0.0.0.
+default-information originate
+ exit
+end
+copy running-config startup-config

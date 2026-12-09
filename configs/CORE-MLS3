@@ -6,7 +6,7 @@ enable secret ASTRAYA@2026
 service password-encryption
 banner motd #AUTHORIZED ACCESS ONLY - COMPANY NETWORK#
 line console 0
- password Cons@123
+ password ASTRAYA@2026
  login
  logging synchronous
  exec-timeout 10 0
